@@ -26,11 +26,11 @@
       "versions": [
         {
           "version": "1.0.0",
-          "buildVersion": "7",
-          "date": "2026-11-03",
+          "buildVersion": "8",
+          "date": "2026-12-05",
           "localizedDescription": "Nightly build from main.",
           "downloadURL": "https://github.com/xibrox/Qaraq/releases/download/latest/Qaraq.ipa",
-          "size": 16581403,
+          "size": 16581991,
           "minOSVersion": "16.4"
         }
       ]
