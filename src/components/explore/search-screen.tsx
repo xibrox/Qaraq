@@ -1,8 +1,7 @@
 import { Stack, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, Keyboard, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { SearchBarCommands } from 'react-native-screens';
 
 import type { MediaBrowseItem } from '@/api/explore-extra';
 import { flattenPages } from '@/api/queries/hooks';
@@ -21,6 +20,7 @@ import { NativeMenu, choiceItems } from '@/components/menu/native-menu';
 import { MediaTypeToolbar, NATIVE_SEARCH_HEADER } from '@/components/native-header';
 import { ProgressLine } from '@/components/progress-line';
 import { ScreenHeader, useFloatingHeader } from '@/components/screen-header';
+import { SearchField } from '@/components/search-field';
 import { haptics } from '@/lib/haptics';
 import { hrefs, type SearchParams } from '@/navigation/hrefs';
 import { useSetting, useSettings } from '@/settings';
@@ -58,7 +58,6 @@ export function SearchScreen() {
   const floatingHeader = useFloatingHeader();
   // The iOS native bar is laid out by UIKit (automatic content insets), so nothing floats.
   const header = NATIVE_SEARCH_HEADER ? { ...floatingHeader, floating: false, inset: 0 } : floatingHeader;
-  const searchBar = useRef<SearchBarCommands>(null);
   const insets = useSafeAreaInsets();
   // iOS automatic content insets already add the status bar; pad only the rest of a floating header.
   const topPad = header.floating ? Math.max(0, header.inset - (Platform.OS === 'ios' ? insets.top : 0)) : 0;
@@ -86,20 +85,6 @@ export function SearchScreen() {
       clearTimeout(fallback);
     };
   }, [navigation]);
-
-  // The native bar has no `value` prop and ignores `autoFocus` mid-push, and its ref isn't
-  // attached on the first render: once the push has finished, seed the query from the link
-  // (Explore search, "›" headers) or focus it for a bare search.
-  useEffect(() => {
-    if (!NATIVE_SEARCH_HEADER || !ready) return;
-    if (filters.query) searchBar.current?.setText(filters.query);
-    else if (autoFocus) {
-      // The search controller ignores focus until it is attached to the window, a beat after the push ends.
-      const id = setTimeout(() => searchBar.current?.focus(), 250);
-      return () => clearTimeout(id);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the screen is ready
-  }, [ready]);
 
   // Debounce typing into the query filter.
   useEffect(() => {
@@ -146,7 +131,6 @@ export function SearchScreen() {
         onPress={() => {
           // Blur the search field so its cursor doesn't keep blinking behind the sheet.
           Keyboard.dismiss();
-          searchBar.current?.blur();
           setSortOpen(true);
         }}
         accessibilityRole="button"
@@ -205,8 +189,10 @@ export function SearchScreen() {
 
   let body;
   if (NATIVE_SEARCH_HEADER) {
-    // Under the native search bar the filters scroll with the results, so they stay mounted
-    // through loading and errors (shown as the list's empty state).
+    // The search field and filters scroll with the results under the native bar, so they stay
+    // mounted through loading and errors (shown as the list's empty state). The field is not a
+    // `Stack.SearchBar`: UIKit pins a stacked search bar over both pages during a back swipe and
+    // clears it when the swipe starts.
     body = (
       <FlatList
         key={display}
@@ -225,6 +211,13 @@ export function SearchScreen() {
         onEndReachedThreshold={0.6}
         ListHeaderComponent={
           <View style={styles.filters}>
+            <SearchField
+              value={text}
+              onChangeText={setText}
+              onSubmit={(q) => setFilters((f) => ({ ...f, query: q }))}
+              autoFocus={autoFocus}
+              style={styles.searchField}
+            />
             {progress}
             {chips}
             {optionsRow}
@@ -276,21 +269,6 @@ export function SearchScreen() {
         <>
           <Stack.Screen options={{ headerShown: true, title: '' }} />
           <MediaTypeToolbar value={filters.type} onChange={(t) => setFilters((f) => withType(f, t))} />
-          <Stack.SearchBar
-            ref={searchBar}
-            placement="stacked"
-            hideWhenScrolling={false}
-            hideNavigationBar={false}
-            obscureBackground={false}
-            autoFocus={autoFocus}
-            autoCapitalize="none"
-            placeholder="Search"
-            tintColor={c.accent}
-            textColor={c.text}
-            onChangeText={(e) => setText(e.nativeEvent.text)}
-            onSearchButtonPress={(e) => setFilters((f) => ({ ...f, query: e.nativeEvent.text }))}
-            onCancelButtonPress={() => setText('')}
-          />
         </>
       ) : (
         <ScreenHeader floating={header.floating} onHeightChange={header.onHeightChange}>
@@ -333,5 +311,6 @@ const styles = StyleSheet.create({
   gridRow: { gap: 10 },
   footer: { marginVertical: 16 },
   filters: { gap: 10, marginHorizontal: -12, paddingBottom: 4 },
+  searchField: { flex: 0, marginHorizontal: 12 },
   state: { paddingVertical: 48 },
 });
